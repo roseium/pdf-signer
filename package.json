@@ -9,7 +9,7 @@
   },
   "build": {
     "appId": "com.example.pdfsigner",
-    "productName": "PDF Sign & Seal Studio",
+    "productName": "PDF Signer",
     "directories": {
       "output": "dist"
     },
