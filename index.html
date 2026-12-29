@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Sign & Seal Studio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter for UI + Signature Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Dancing+Script:wght@600;700&family=Great+Vibes&family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <!-- pdf.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- pdf-lib -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow: hidden;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Signature fonts */
+    .font-sig-1 { font-family: 'Great Vibes', cursive; }
+    .font-sig-2 { font-family: 'Dancing Script', cursive; }
+    .font-sig-3 { font-family: 'Caveat', cursive; }
+    .font-sig-4 { font-family: 'Playfair Display', serif; font-style: italic; }
+
+    /* Checkerboard background for transparent PNG previews */
+    .bg-checker {
+      background-image:
+        linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0px;
+      background-color: #f8fafc;
+    }
+
+    /* Placed Stamp Item */
+    .placed-stamp {
+      position: absolute;
+      cursor: move;
+      user-select: none;
+      touch-action: none;
+      transform-origin: center center;
+      border: 1.5px dashed transparent;
+      border-radius: 4px;
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .placed-stamp:hover {
+      border-color: rgba(79, 70, 229, 0.45);
+    }
+    .placed-stamp.selected {
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15);
+      z-index: 30;
+    }
+    .placed-stamp img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      object-fit: contain;
+    }
+    .resize-handle {
+      position: absolute;
+      right: -7px;
+      bottom: -7px;
+      width: 14px;
+      height: 14px;
+      background: #ffffff;
+      border: 2px solid #4f46e5;
+      border-radius: 9999px;
+      cursor: nwse-resize;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      display: none;
+      touch-action: none;
+    }
+    .placed-stamp.selected .resize-handle {
+      display: block;
+    }
+    /* Dropzone highlight */
+    .drop-active {
+      outline: 3px dashed #4f46e5 !important;
+      outline-offset: -8px;
+      background-color: rgba(238, 242, 255, 0.9) !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden bg-slate-100 text-slate-900">
+
+  <!-- TOP NAVIGATION / TOOLBAR -->
+  <header class="h-14 shrink-0 bg-white border-b border-slate-200 px-3 sm:px-4 flex items-center justify-between gap-2 z-40 shadow-sm">
+    <!-- Brand -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="btnToggleSidebar" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" title="Toggle Studio Panel">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-slate-800 flex items-center justify-center text-white shadow-sm shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+        </svg>
+      </div>
+      <div class="truncate">
+        <h1 class="text-sm font-bold text-slate-900 leading-tight truncate">PDF Sign &amp; Seal Studio</h1>
+        <div class="hidden sm:flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium">
+          <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          <span>100% Local &bull; Never uploaded</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Document Info & Page / Zoom Controls -->
+    <div id="docControls" class="hidden md:flex items-center gap-2">
+      <!-- Page Nav -->
+      <div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+        <button id="btnPrevPage" class="p-1.5 rounded-md text-slate-600 hover:bg-white hover:text-slate-900 disabled:opacity-35 disabled:hover:bg-transparent transition" title="Previous Page">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <span class="px-2.5 text-xs font-medium text-slate-700 select-none whitespace-nowrap">
+          Page <span id="pageNumDisplay" class="font-semibold text-slate-900">1</span> / <span id="pageCountDisplay">1</span>
+        </span>
+        <button id="btnNextPage" class="p-1.5 rounded-md text-slate-600 hover:bg-white hover:text-slate-900 disabled:opacity-35 disabled:hover:bg-transparent transition" title="Next Page">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <!-- Zoom Controls -->
+      <div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+        <button id="btnZoomOut" class="p-1.5 rounded-md text-slate-600 hover:bg-white hover:text-slate-900 transition" title="Zoom Out">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4"/></svg>
+        </button>
+        <span id="zoomDisplay" class="px-2 text-xs font-semibold text-slate-700 min-w-[48px] text-center select-none">100%</span>
+        <button id="btnZoomIn" class="p-1.5 rounded-md text-slate-600 hover:bg-white hover:text-slate-900 transition" title="Zoom In">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        </button>
+        <button id="btnFitWidth" class="px-2 py-1 ml-0.5 rounded-md text-[11px] font-medium text-slate-600 hover:bg-white hover:text-slate-900 transition" title="Fit to Width">Fit</button>
+      </div>
+    </div>
+
+    <!-- Right Actions -->
+    <div class="flex items-center gap-2 shrink-0">
+      <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition shadow-sm">
+        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        <span class="hidden sm:inline">Open PDF</span>
+        <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" class="hidden" />
+      </label>
+
+      <button id="btnExportPdf" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition shadow-sm">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        <span>Export PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex flex-1 min-h-0 relative overflow-hidden">
+
+    <!-- LEFT SIDEBAR: Signature Studio, Seal Studio, Library -->
+    <aside id="leftSidebar" class="w-80 max-w-[90vw] shrink-0 bg-white border-r border-slate-200 flex flex-col z-30 transition-transform duration-200 absolute lg:relative inset-y-0 left-0 -translate-x-full lg:translate-x-0 shadow-lg lg:shadow-none">
+      <!-- Primary Mode Tabs -->
+      <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50/70 p-1 gap-1 shrink-0">
+        <button data-main-tab="signature" class="main-tab-btn py-2 px-1 rounded-md text-xs font-semibold bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+          Sign
+        </button>
+        <button data-main-tab="seal" class="main-tab-btn py-2 px-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/></svg>
+          Seal
+        </button>
+        <button data-main-tab="library" class="main-tab-btn py-2 px-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition relative">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          Library
+          <span id="libCountBadge" class="ml-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-700 font-bold">0</span>
+        </button>
+      </div>
+
+      <!-- Scrollable Studio Body -->
+      <div class="flex-1 overflow-y-auto p-3.5 space-y-4">
+
+        <!-- ================= SIGNATURE STUDIO ================= -->
+        <section id="panel-signature" class="space-y-3.5">
+          <!-- Sub-tabs: Draw / Type / Upload -->
+          <div class="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+            <button data-sig-tab="draw" class="sig-sub-tab flex-1 py-1.5 rounded-md bg-white text-slate-900 shadow-sm">Draw</button>
+            <button data-sig-tab="type" class="sig-sub-tab flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900">Type</button>
+            <button data-sig-tab="upload" class="sig-sub-tab flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900">Upload</button>
+          </div>
+
+          <!-- Draw Signature -->
+          <div id="sig-draw-panel" class="space-y-3">
+            <div class="border border-slate-300 rounded-xl overflow-hidden bg-white shadow-inner">
+              <canvas id="sigDrawCanvas" class="w-full h-36 block cursor-crosshair touch-none"></canvas>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-medium text-slate-500">Ink:</span>
+                <button data-draw-color="#0f172a" class="draw-color-btn w-5 h-5 rounded-full bg-slate-900 ring-2 ring-offset-1 ring-indigo-500" title="Black"></button>
+                <button data-draw-color="#1e3a8a" class="draw-color-btn w-5 h-5 rounded-full bg-blue-900" title="Navy Blue"></button>
+                <button data-draw-color="#2563eb" class="draw-color-btn w-5 h-5 rounded-full bg-blue-600" title="Royal Blue"></button>
+              </div>
+              <button id="btnClearDraw" class="text-[11px] font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded hover:bg-rose-50 transition">Clear</button>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] text-slate-500">
+                <span>Brush Width</span>
+                <span id="drawWidthVal" class="font-semibold text-slate-700">2.8px</span>
+              </div>
+              <input id="drawWidthSlider" type="range" min="1.2" max="6.5" step="0.2" value="2.8" class="w-full accent-indigo-600" />
+            </div>
+            <button id="btnSaveDrawnSig" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition shadow-sm">
+              Save &amp; Add Signature
+            </button>
+          </div>
+
+          <!-- Type Signature -->
+          <div id="sig-type-panel" class="space-y-3 hidden">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Full Name</label>
+              <input id="typeSigInput" type="text" value="Alex Morgan" placeholder="Type your signature..." class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-medium text-slate-500">Ink:</span>
+              <button data-type-color="#0f172a" class="type-color-btn w-5 h-5 rounded-full bg-slate-900 ring-2 ring-offset-1 ring-indigo-500" title="Black"></button>
+              <button data-type-color="#1e3a8a" class="type-color-btn w-5 h-5 rounded-full bg-blue-900" title="Navy Blue"></button>
+              <button data-type-color="#2563eb" class="type-color-btn w-5 h-5 rounded-full bg-blue-600" title="Royal Blue"></button>
+            </div>
+            <div class="grid grid-cols-2 gap-2" id="typeFontOptions">
+              <button data-font="Great Vibes" class="font-opt-btn p-2.5 rounded-lg border-2 border-indigo-600 bg-indigo-50/40 text-center overflow-hidden">
+                <span class="font-sig-1 text-2xl block leading-tight text-slate-900 truncate">Alex Morgan</span>
+              </button>
+              <button data-font="Dancing Script" class="font-opt-btn p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-center overflow-hidden">
+                <span class="font-sig-2 text-xl block leading-tight text-slate-900 truncate">Alex Morgan</span>
+              </button>
+              <button data-font="Caveat" class="font-opt-btn p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-center overflow-hidden">
+                <span class="font-sig-3 text-2xl block leading-tight text-slate-900 truncate">Alex Morgan</span>
+              </button>
+              <button data-font="Playfair Display" class="font-opt-btn p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-center overflow-hidden">
+                <span class="font-sig-4 text-lg block leading-tight text-slate-900 truncate">Alex Morgan</span>
+              </button>
+            </div>
+            <button id="btnSaveTypedSig" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition shadow-sm">
+              Save &amp; Add Signature
+            </button>
+          </div>
+
+          <!-- Upload Signature -->
+          <div id="sig-upload-panel" class="space-y-3 hidden">
+            <label class="block border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-xl p-4 text-center cursor-pointer transition bg-slate-50/50">
+              <svg class="w-6 h-6 mx-auto text-slate-400 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              <span class="text-xs font-medium text-slate-700 block">Upload PNG / JPG Signature</span>
+              <span class="text-[10px] text-slate-400">Works great with phone photos</span>
+              <input id="sigUploadInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+            <div class="rounded-xl border border-slate-200 bg-checker p-2 h-28 flex items-center justify-center overflow-hidden">
+              <canvas id="sigUploadPreviewCanvas" class="max-w-full max-h-full hidden"></canvas>
+              <span id="sigUploadEmptyText" class="text-[11px] text-slate-400">Preview will appear here</span>
+            </div>
+            <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+              <span class="font-medium">Remove white background</span>
+              <input id="sigRemoveBgToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] text-slate-500">
+                <span>Threshold Sensitivity</span>
+                <span id="sigThresholdVal" class="font-semibold text-slate-700">210</span>
+              </div>
+              <input id="sigThresholdSlider" type="range" min="100" max="250" value="210" class="w-full accent-indigo-600" />
+            </div>
+            <button id="btnSaveUploadedSig" disabled class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white text-xs font-semibold transition shadow-sm">
+              Save &amp; Add Signature
+            </button>
+          </div>
+        </section>
+
+        <!-- ================= COMPANY SEAL STUDIO ================= -->
+        <section id="panel-seal" class="space-y-3.5 hidden">
+          <div class="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+            <button data-seal-tab="generator" class="seal-sub-tab flex-1 py-1.5 rounded-md bg-white text-slate-900 shadow-sm">Generator</button>
+            <button data-seal-tab="upload" class="seal-sub-tab flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900">Upload Image</button>
+          </div>
+
+          <!-- Seal Generator -->
+          <div id="seal-generator-panel" class="space-y-3">
+            <!-- Live Preview -->
+            <div class="rounded-xl border border-slate-200 bg-checker p-3 flex items-center justify-center">
+              <canvas id="sealPreviewCanvas" width="320" height="320" class="w-44 h-44 object-contain"></canvas>
+            </div>
+
+            <!-- Shape Selector -->
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-seal-shape="circle" class="seal-shape-btn py-1.5 px-2 rounded-lg text-xs font-semibold border-2 border-indigo-600 bg-indigo-50 text-indigo-700">Circular Seal</button>
+              <button data-seal-shape="rect" class="seal-shape-btn py-1.5 px-2 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-600 hover:border-slate-300">Rect. Stamp</button>
+            </div>
+
+            <!-- Text Inputs -->
+            <div class="space-y-2">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-0.5">Company Name</label>
+                <input id="sealCompanyInput" type="text" value="HORIZON TRADING LLC" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-0.5">Bottom Text (City / Reg / TRN)</label>
+                <input id="sealBottomInput" type="text" value="DUBAI, UAE • TRN 10048291" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-0.5">Center Label</label>
+                  <input id="sealCenterInput" type="text" value="OFFICIAL SEAL" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-0.5">Date (optional)</label>
+                  <input id="sealDateInput" type="text" value="29 DEC 2026" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Color Picker -->
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-slate-500">Ink Color</span>
+              <div class="flex items-center gap-1.5">
+                <button data-seal-color="#b91c1c" class="seal-color-btn w-5 h-5 rounded-full bg-red-700" title="Crimson Red"></button>
+                <button data-seal-color="#1e3a8a" class="seal-color-btn w-5 h-5 rounded-full bg-blue-900 ring-2 ring-offset-1 ring-indigo-500" title="Navy Blue"></button>
+                <button data-seal-color="#2563eb" class="seal-color-btn w-5 h-5 rounded-full bg-blue-600" title="Royal Blue"></button>
+                <button data-seal-color="#047857" class="seal-color-btn w-5 h-5 rounded-full bg-emerald-700" title="Emerald Green"></button>
+                <button data-seal-color="#1e293b" class="seal-color-btn w-5 h-5 rounded-full bg-slate-800" title="Charcoal Black"></button>
+              </div>
+            </div>
+
+            <!-- Options -->
+            <div class="flex items-center justify-between gap-2 text-xs text-slate-700">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="sealStarsToggle" type="checkbox" checked class="w-3.5 h-3.5 accent-indigo-600 rounded" />
+                <span>Decorative stars</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="sealTextureToggle" type="checkbox" checked class="w-3.5 h-3.5 accent-indigo-600 rounded" />
+                <span>Ink texture</span>
+              </label>
+            </div>
+
+            <button id="btnSaveGeneratedSeal" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm">
+              Save &amp; Add Company Seal
+            </button>
+          </div>
+
+          <!-- Upload Seal -->
+          <div id="seal-upload-panel" class="space-y-3 hidden">
+            <label class="block border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-xl p-4 text-center cursor-pointer transition bg-slate-50/50">
+              <svg class="w-6 h-6 mx-auto text-slate-400 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              <span class="text-xs font-medium text-slate-700 block">Upload PNG / JPG Seal</span>
+              <span class="text-[10px] text-slate-400">Cleanly removes white paper background</span>
+              <input id="sealUploadInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+            <div class="rounded-xl border border-slate-200 bg-checker p-2 h-32 flex items-center justify-center overflow-hidden">
+              <canvas id="sealUploadPreviewCanvas" class="max-w-full max-h-full hidden"></canvas>
+              <span id="sealUploadEmptyText" class="text-[11px] text-slate-400">Preview will appear here</span>
+            </div>
+            <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+              <span class="font-medium">Remove white background</span>
+              <input id="sealRemoveBgToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px] text-slate-500">
+                <span>Threshold Sensitivity</span>
+                <span id="sealThresholdVal" class="font-semibold text-slate-700">210</span>
+              </div>
+              <input id="sealThresholdSlider" type="range" min="100" max="250" value="210" class="w-full accent-indigo-600" />
+            </div>
+            <button id="btnSaveUploadedSeal" disabled class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-semibold transition shadow-sm">
+              Save &amp; Add Company Seal
+            </button>
+          </div>
+        </section>
+
+        <!-- ================= LIBRARY ================= -->
+        <section id="panel-library" class="space-y-3 hidden">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-semibold text-slate-700">Saved Signatures &amp; Seals</p>
+            <button id="btnClearLibrary" class="text-[11px] text-slate-400 hover:text-rose-600 transition hidden">Clear all</button>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">Click any saved item to place it onto the center of the current PDF page. Stored locally in your browser.</p>
+          <div id="libraryGrid" class="grid grid-cols-2 gap-2.5"></div>
+          <div id="libraryEmpty" class="text-center py-8 px-3 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+            <p class="text-xs font-medium text-slate-500">Your library is empty</p>
+            <p class="text-[11px] text-slate-400 mt-1">Create a signature or company seal to save it here for reuse.</p>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- CENTER: PDF WORKSPACE -->
+    <main id="workspace" class="flex-1 flex flex-col min-w-0 relative bg-slate-100 overflow-hidden">
+
+      <!-- Floating Inspector Bar (visible when a stamp is selected) -->
+      <div id="inspectorBar" class="hidden shrink-0 bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm z-20">
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-medium text-slate-500">Opacity</span>
+            <input id="inspOpacity" type="range" min="20" max="100" value="92" class="w-20 sm:w-24 accent-indigo-600" />
+            <span id="inspOpacityVal" class="text-[11px] font-semibold text-slate-700 w-8">92%</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-medium text-slate-500">Rotate</span>
+            <input id="inspRotation" type="range" min="-180" max="180" value="0" class="w-20 sm:w-24 accent-indigo-600" />
+            <span id="inspRotationVal" class="text-[11px] font-semibold text-slate-700 w-9">0&deg;</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btnDuplicateStamp" class="px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1" title="Duplicate on this page">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            Duplicate
+          </button>
+          <button id="btnApplyAllPages" class="px-2.5 py-1 rounded-md text-[11px] font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition flex items-center gap-1" title="Copy this stamp to every page at the same position">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            All Pages
+          </button>
+          <button id="btnDeleteStamp" class="px-2.5 py-1 rounded-md text-[11px] font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition flex items-center gap-1" title="Delete (Del/Backspace)">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Scroll Container -->
+      <div id="pdfScrollContainer" class="flex-1 overflow-auto p-4 sm:p-8 flex justify-center items-start relative">
+
+        <!-- Empty State (shown before PDF is loaded) -->
+        <div id="emptyState" class="my-auto max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-5">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h2 class="text-lg font-bold text-slate-900">Sign &amp; Seal Your PDFs</h2>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Drop any PDF document here or open a file from your device. Everything runs 100% inside your browser &mdash; your files never leave your computer.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5 justify-center">
+            <label class="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              Choose PDF File
+              <input id="emptyPdfInput" type="file" accept="application/pdf,.pdf" class="hidden" />
+            </label>
+            <button id="btnTrySample" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition">
+              <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              Try Sample PDF
+            </button>
+          </div>
+          <div class="pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-emerald-700 font-medium">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            Private &bull; Client-side pdf.js + pdf-lib engine
+          </div>
+        </div>
+
+        <!-- Active PDF Page Stage -->
+        <div id="pdfStage" class="hidden relative bg-white shadow-xl rounded-sm border border-slate-300 select-none shrink-0">
+          <canvas id="pdfRenderCanvas" class="block"></canvas>
+          <div id="overlayLayer" class="absolute inset-0 overflow-hidden"></div>
+        </div>
+      </div>
+
+      <!-- Mobile Bottom Page Bar -->
+      <div id="mobilePageBar" class="hidden md:hidden shrink-0 bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
+        <button id="mBtnPrev" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-medium text-slate-700 disabled:opacity-40">Prev</button>
+        <span class="text-xs font-semibold text-slate-700">Page <span id="mPageNum">1</span> / <span id="mPageCount">1</span></span>
+        <button id="mBtnNext" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-medium text-slate-700 disabled:opacity-40">Next</button>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: Page Indicator List -->
+    <aside id="pageSidebar" class="hidden xl:flex w-36 shrink-0 bg-white border-l border-slate-200 flex-col p-2.5 overflow-y-auto gap-2">
+      <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Pages</div>
+      <div id="pageList" class="flex flex-col gap-1.5"></div>
+    </aside>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] z-50 flex items-center justify-center">
+    <div class="bg-white rounded-xl shadow-xl px-6 py-4 flex items-center gap-3">
+      <div class="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+      <span id="loadingText" class="text-sm font-medium text-slate-800">Processing...</span>
+    </div>
+  </div>
+
+  <script>
+    // Configure pdf.js worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    // ==================== APPLICATION STATE ====================
+    const STORAGE_KEY = 'pdf_sign_seal_studio_library_v1';
+    const state = {
+      pdfBytes: null,        // Uint8Array of original PDF
+      pdfDoc: null,          // pdf.js document proxy
+      fileName: 'document',  // Base filename without .pdf
+      numPages: 0,
+      currentPage: 1,
+      scale: 1.0,
+      baseViewportWidth: 612,
+      baseViewportHeight: 792,
+      placements: {},        // { [pageNum]: Array<{ id, src, xPct, yPct, wPct, aspect, rotation, opacity }> }
+      selectedId: null,
+      library: [],           // Array<{ id, name, type, dataUrl }>
+      drawColor: '#0f172a',
+      drawWidth: 2.8,
+      typeColor: '#0f172a',
+      typeFont: 'Great Vibes',
+      sealShape: 'circle',
+      sealColor: '#1e3a8a',
+      uploadedSigImg: null,
+      uploadedSealImg: null,
+    };
+
+    // ==================== DOM HELPERS ====================
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg, type = 'info') {
+      const container = $('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-700 text-white',
+        error: 'bg-rose-600 text-white',
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg transition-all duration-200 ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function setLoading(show, text = 'Processing...') {
+      $('loadingText').textContent = text;
+      $('loadingOverlay').classList.toggle('hidden', !show);
+    }
+
+    function uid() {
+      return 'id_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    }
+
+    // ==================== SIDEBAR & TABS ====================
+    $('btnToggleSidebar').addEventListener('click', () => {
+      $('leftSidebar').classList.toggle('-translate-x-full');
+    });
+
+    document.querySelectorAll('.main-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.mainTab;
+        document.querySelectorAll('.main-tab-btn').forEach(b => {
+          const active = b.dataset.mainTab === target;
+          b.className = active
+            ? 'main-tab-btn py-2 px-1 rounded-md text-xs font-semibold bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1 transition relative'
+            : 'main-tab-btn py-2 px-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1 transition relative';
+        });
+        $('panel-signature').classList.toggle('hidden', target !== 'signature');
+        $('panel-seal').classList.toggle('hidden', target !== 'seal');
+        $('panel-library').classList.toggle('hidden', target !== 'library');
+        if (target === 'signature') resizeDrawCanvas();
+      });
+    });
+
+    document.querySelectorAll('.sig-sub-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.sigTab;
+        document.querySelectorAll('.sig-sub-tab').forEach(b => {
+          b.className = b.dataset.sigTab === t
+            ? 'sig-sub-tab flex-1 py-1.5 rounded-md bg-white text-slate-900 shadow-sm'
+            : 'sig-sub-tab flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900';
+        });
+        $('sig-draw-panel').classList.toggle('hidden', t !== 'draw');
+        $('sig-type-panel').classList.toggle('hidden', t !== 'type');
+        $('sig-upload-panel').classList.toggle('hidden', t !== 'upload');
+        if (t === 'draw') resizeDrawCanvas();
+      });
+    });
+
+    document.querySelectorAll('.seal-sub-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.sealTab;
+        document.querySelectorAll('.seal-sub-tab').forEach(b => {
+          b.className = b.dataset.sealTab === t
+            ? 'seal-sub-tab flex-1 py-1.5 rounded-md bg-white text-slate-900 shadow-sm'
+            : 'seal-sub-tab flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900';
+        });
+        $('seal-generator-panel').classList.toggle('hidden', t !== 'generator');
+        $('seal-upload-panel').classList.toggle('hidden', t !== 'upload');
+      });
+    });
+
+    // ==================== LIBRARY PERSISTENCE ====================
+    function loadLibrary() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) state.library = JSON.parse(raw);
+      } catch (e) {
+        state.library = [];
+      }
+      renderLibrary();
+    }
+
+    function saveLibraryToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.library));
+      } catch (e) {
+        showToast('Library storage is full. Consider deleting older items.', 'error');
+      }
+    }
+
+    function addToLibraryAndPlace(dataUrl, type, name) {
+      const item = { id: uid(), name: name || (type === 'seal' ? 'Company Seal' : 'Signature'), type, dataUrl };
+      state.library.unshift(item);
+      if (state.library.length > 24) state.library.pop();
+      saveLibraryToStorage();
+      renderLibrary();
+      if (state.pdfDoc) {
+        placeStampOnCurrentPage(dataUrl, type === 'seal' ? 20 : 28);
+        showToast(`${item.name} added to page ${state.currentPage}`, 'success');
+      } else {
+        showToast(`${item.name} saved to Library! Open a PDF to place it.`, 'info');
+      }
+    }
+
+    function renderLibrary() {
+      const grid = $('libraryGrid');
+      const empty = $('libraryEmpty');
+      $('libCountBadge').textContent = state.library.length;
+      $('btnClearLibrary').classList.toggle('hidden', state.library.length === 0);
+      grid.innerHTML = '';
+      if (state.library.length === 0) {
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      state.library.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'group relative rounded-xl border border-slate-200 hover:border-indigo-400 bg-checker p-2 cursor-pointer transition shadow-sm flex flex-col items-center';
+        card.innerHTML = `
+          <img src="${item.dataUrl}" alt="${item.name}" class="h-16 w-full object-contain pointer-events-none" />
+          <span class="mt-1 text-[10px] font-medium text-slate-600 truncate w-full text-center bg-white/85 rounded px-1">${item.name}</span>
+          <button data-del="${item.id}" title="Delete" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow">&times;</button>
+        `;
+        card.addEventListener('click', (e) => {
+          if (e.target.dataset.del) {
+            e.stopPropagation();
+            state.library = state.library.filter(x => x.id !== item.id);
+            saveLibraryToStorage();
+            renderLibrary();
+            return;
+          }
+          if (!state.pdfDoc) {
+            showToast('Please open a PDF or click "Try Sample PDF" first.', 'info');
+            return;
+          }
+          placeStampOnCurrentPage(item.dataUrl, item.type === 'seal' ? 20 : 28);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    $('btnClearLibrary').addEventListener('click', () => {
+      state.library = [];
+      saveLibraryToStorage();
+      renderLibrary();
+      showToast('Library cleared', 'info');
+    });
+
+    // ==================== SIGNATURE: DRAW PAD ====================
+    const drawCanvas = $('sigDrawCanvas');
+    const drawCtx = drawCanvas.getContext('2d');
+    let isDrawing = false;
+    let hasDrawn = false;
+    let lastPt = null;
+
+    function resizeDrawCanvas() {
+      const rect = drawCanvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      const prev = hasDrawn ? drawCanvas.toDataURL() : null;
+      drawCanvas.width = rect.width * dpr;
+      drawCanvas.height = rect.height * dpr;
+      drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawCtx.lineCap = 'round';
+      drawCtx.lineJoin = 'round';
+      if (prev) {
+        const img = new Image();
+        img.onload = () => drawCtx.drawImage(img, 0, 0, rect.width, rect.height);
+        img.src = prev;
+      }
+    }
+
+    function getCanvasPt(e, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function startDraw(e) {
+      e.preventDefault();
+      isDrawing = true;
+      hasDrawn = true;
+      lastPt = getCanvasPt(e, drawCanvas);
+    }
+
+    function moveDraw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const pt = getCanvasPt(e, drawCanvas);
+      drawCtx.strokeStyle = state.drawColor;
+      drawCtx.lineWidth = state.drawWidth;
+      drawCtx.beginPath();
+      drawCtx.moveTo(lastPt.x, lastPt.y);
+      drawCtx.lineTo(pt.x, pt.y);
+      drawCtx.stroke();
+      lastPt = pt;
+    }
+
+    function endDraw() {
+      isDrawing = false;
+      lastPt = null;
+    }
+
+    drawCanvas.addEventListener('mousedown', startDraw);
+    drawCanvas.addEventListener('mousemove', moveDraw);
+    window.addEventListener('mouseup', endDraw);
+    drawCanvas.addEventListener('touchstart', startDraw, { passive: false });
+    drawCanvas.addEventListener('touchmove', moveDraw, { passive: false });
+    drawCanvas.addEventListener('touchend', endDraw);
+
+    $('btnClearDraw').addEventListener('click', () => {
+      drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      hasDrawn = false;
+    });
+
+    document.querySelectorAll('.draw-color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.drawColor = btn.dataset.drawColor;
+        document.querySelectorAll('.draw-color-btn').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-indigo-500'));
+        btn.classList.add('ring-2', 'ring-offset-1', 'ring-indigo-500');
+      });
+    });
+
+    $('drawWidthSlider').addEventListener('input', (e) => {
+      state.drawWidth = parseFloat(e.target.value);
+      $('drawWidthVal').textContent = state.drawWidth.toFixed(1) + 'px';
+    });
+
+    function trimCanvas(canvas, padding = 10) {
+      const ctx = canvas.getContext('2d');
+      const { width, height } = canvas;
+      const data = ctx.getImageData(0, 0, width, height).data;
+      let minX = width, minY = height, maxX = 0, maxY = 0, found = false;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (data[(y * width + x) * 4 + 3] > 10) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+            found = true;
+          }
+        }
+      }
+      if (!found) return null;
+      const tw = Math.min(width, maxX - minX + padding * 2);
+      const th = Math.min(height, maxY - minY + padding * 2);
+      const out = document.createElement('canvas');
+      out.width = tw;
+      out.height = th;
+      out.getContext('2d').drawImage(canvas, Math.max(0, minX - padding), Math.max(0, minY - padding), tw, th, 0, 0, tw, th);
+      return out.toDataURL('image/png');
+    }
+
+    $('btnSaveDrawnSig').addEventListener('click', () => {
+      if (!hasDrawn) return showToast('Please draw your signature first.', 'error');
+      const dataUrl = trimCanvas(drawCanvas, 12);
+      if (!dataUrl) return showToast('Canvas appears empty.', 'error');
+      addToLibraryAndPlace(dataUrl, 'signature', 'Drawn Signature');
+    });
+
+    // ==================== SIGNATURE: TYPE ====================
+    function updateTypePreviews() {
+      const txt = $('typeSigInput').value.trim() || 'Signature';
+      document.querySelectorAll('.font-opt-btn span').forEach(sp => {
+        sp.textContent = txt;
+        sp.style.color = state.typeColor;
+      });
+    }
+    $('typeSigInput').addEventListener('input', updateTypePreviews);
+    document.querySelectorAll('.type-color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.typeColor = btn.dataset.typeColor;
+        document.querySelectorAll('.type-color-btn').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-indigo-500'));
+        btn.classList.add('ring-2', 'ring-offset-1', 'ring-indigo-500');
+        updateTypePreviews();
+      });
+    });
+    document.querySelectorAll('.font-opt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.typeFont = btn.dataset.font;
+        document.querySelectorAll('.font-opt-btn').forEach(b => {
+          b.className = 'font-opt-btn p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-center overflow-hidden';
+        });
+        btn.className = 'font-opt-btn p-2.5 rounded-lg border-2 border-indigo-600 bg-indigo-50/40 text-center overflow-hidden';
+      });
+    });
+
+    $('btnSaveTypedSig').addEventListener('click', async () => {
+      const text = $('typeSigInput').value.trim();
+      if (!text) return showToast('Please type a name.', 'error');
+      const c = document.createElement('canvas');
+      c.width = 720;
+      c.height = 200;
+      const ctx = c.getContext('2d');
+      const italic = state.typeFont === 'Playfair Display' ? 'italic ' : '';
+      const size = state.typeFont === 'Great Vibes' ? 92 : state.typeFont === 'Caveat' ? 88 : 74;
+      ctx.font = `${italic}${size}px "${state.typeFont}", cursive, serif`;
+      ctx.fillStyle = state.typeColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, c.width / 2, c.height / 2);
+      const dataUrl = trimCanvas(c, 14) || c.toDataURL('image/png');
+      addToLibraryAndPlace(dataUrl, 'signature', text);
+    });
+
+    // ==================== WHITE BACKGROUND REMOVER (SHARED) ====================
+    function processUploadedImage(img, canvas, removeBg, threshold) {
+      const maxDim = 640;
+      let w = img.width, h = img.height;
+      if (w > maxDim || h > maxDim) {
+        const r = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * r);
+        h = Math.round(h * r);
+      }
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      if (removeBg) {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (lum >= threshold) {
+            d[i + 3] = 0;
+          } else if (lum >= threshold - 30) {
+            const factor = (threshold - lum) / 30;
+            d[i + 3] = Math.round(d[i + 3] * factor);
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+    }
+
+    function wireImageUpload(inputId, canvasId, emptyId, toggleId, sliderId, valId, saveBtnId, type) {
+      let currentImg = null;
+      const input = $(inputId);
+      const canvas = $(canvasId);
+      const empty = $(emptyId);
+      const toggle = $(toggleId);
+      const slider = $(sliderId);
+      const valSpan = $(valId);
+      const saveBtn = $(saveBtnId);
+
+      function refresh() {
+        valSpan.textContent = slider.value;
+        if (!currentImg) return;
+        processUploadedImage(currentImg, canvas, toggle.checked, parseInt(slider.value, 10));
+      }
+
+      input.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            currentImg = img;
+            canvas.classList.remove('hidden');
+            empty.classList.add('hidden');
+            saveBtn.disabled = false;
+            refresh();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      toggle.addEventListener('change', refresh);
+      slider.addEventListener('input', refresh);
+      saveBtn.addEventListener('click', () => {
+        if (!currentImg) return;
+        const url = trimCanvas(canvas, 6) || canvas.toDataURL('image/png');
+        addToLibraryAndPlace(url, type, type === 'seal' ? 'Uploaded Seal' : 'Uploaded Sig');
+      });
+    }
+
+    wireImageUpload('sigUploadInput', 'sigUploadPreviewCanvas', 'sigUploadEmptyText', 'sigRemoveBgToggle', 'sigThresholdSlider', 'sigThresholdVal', 'btnSaveUploadedSig', 'signature');
+    wireImageUpload('sealUploadInput', 'sealUploadPreviewCanvas', 'sealUploadEmptyText', 'sealRemoveBgToggle', 'sealThresholdSlider', 'sealThresholdVal', 'btnSaveUploadedSeal', 'seal');
+
+    // ==================== COMPANY SEAL GENERATOR ====================
+    const sealCanvas = $('sealPreviewCanvas');
+    const sealCtx = sealCanvas.getContext('2d');
+
+    function drawCurvedText(ctx, text, cx, cy, radius, isBottom = false) {
+      if (!text) return;
+      const chars = text.split('');
+      const angleStep = Math.min(0.145, 2.35 / Math.max(chars.length, 6));
+      const totalAngle = angleStep * (chars.length - 1);
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (let i = 0; i < chars.length; i++) {
+        ctx.save();
+        if (!isBottom) {
+          const a = -totalAngle / 2 + i * angleStep;
+          ctx.rotate(a);
+          ctx.translate(0, -radius);
+          ctx.fillText(chars[i], 0, 0);
+        } else {
+          const a = totalAngle / 2 - i * angleStep;
+          ctx.rotate(a);
+          ctx.translate(0, radius);
+          ctx.fillText(chars[i], 0, 0);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function applyInkTexture(ctx, width, height) {
+      // Light deterministic speckles for authentic stamp feel
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 420; i++) {
+        const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+        const y = (Math.sin(i * 78.233) * 43758.5453) % 1;
+        const rx = Math.abs(x) * width;
+        const ry = Math.abs(y) * height;
+        ctx.fillStyle = `rgba(0,0,0,${(i % 4) * 0.14 + 0.08})`;
+        ctx.fillRect(rx, ry, (i % 3) + 0.8, (i % 2) + 0.8);
+      }
+      ctx.restore();
+    }
+
+    function renderSealPreview() {
+      const w = sealCanvas.width, h = sealCanvas.height;
+      const cx = w / 2, cy = h / 2;
+      const color = state.sealColor;
+      const company = ($('sealCompanyInput').value || '').toUpperCase();
+      const bottom = ($('sealBottomInput').value || '').toUpperCase();
+      const center = ($('sealCenterInput').value || '').toUpperCase();
+      const dateTxt = ($('sealDateInput').value || '').toUpperCase();
+      const showStars = $('sealStarsToggle').checked;
+      const showTex = $('sealTextureToggle').checked;
+
+      sealCtx.clearRect(0, 0, w, h);
+      sealCtx.strokeStyle = color;
+      sealCtx.fillStyle = color;
+
+      if (state.sealShape === 'circle') {
+        // Outer & inner rings
+        sealCtx.lineWidth = 6;
+        sealCtx.beginPath();
+        sealCtx.arc(cx, cy, 144, 0, Math.PI * 2);
+        sealCtx.stroke();
+
+        sealCtx.lineWidth = 2;
+        sealCtx.beginPath();
+        sealCtx.arc(cx, cy, 134, 0, Math.PI * 2);
+        sealCtx.stroke();
+
+        sealCtx.lineWidth = 2.5;
+        sealCtx.beginPath();
+        sealCtx.arc(cx, cy, 90, 0, Math.PI * 2);
+        sealCtx.stroke();
+
+        // Top & Bottom Curved Text
+        sealCtx.font = 'bold 20px Inter, sans-serif';
+        sealCtx.textAlign = 'center';
+        sealCtx.textBaseline = 'middle';
+        drawCurvedText(sealCtx, company, cx, cy, 112, false);
+
+        sealCtx.font = 'bold 14px Inter, sans-serif';
+        drawCurvedText(sealCtx, bottom, cx, cy, 112, true);
+
+        // Optional Stars
+        if (showStars) {
+          sealCtx.font = 'bold 18px Inter, sans-serif';
+          sealCtx.fillText('★', cx - 112, cy);
+          sealCtx.fillText('★', cx + 112, cy);
+        }
+
+        // Center Banner
+        sealCtx.font = 'bold 17px Inter, sans-serif';
+        sealCtx.fillText(center, cx, dateTxt ? cy - 10 : cy);
+        if (dateTxt) {
+          sealCtx.lineWidth = 1.5;
+          sealCtx.beginPath();
+          sealCtx.moveTo(cx - 58, cy + 4);
+          sealCtx.lineTo(cx + 58, cy + 4);
+          sealCtx.stroke();
+          sealCtx.font = '600 13px Inter, sans-serif';
+          sealCtx.fillText(dateTxt, cx, cy + 22);
+        }
+      } else {
+        // Rectangular Stamp
+        sealCtx.lineWidth = 6;
+        sealCtx.strokeRect(18, 86, w - 36, 148);
+        sealCtx.lineWidth = 2;
+        sealCtx.strokeRect(26, 94, w - 52, 132);
+
+        sealCtx.textAlign = 'center';
+        sealCtx.textBaseline = 'middle';
+        sealCtx.font = 'bold 20px Inter, sans-serif';
+        sealCtx.fillText(company.slice(0, 26), cx, 126);
+
+        sealCtx.lineWidth = 1.5;
+        sealCtx.beginPath();
+        sealCtx.moveTo(42, 144);
+        sealCtx.lineTo(w - 42, 144);
+        sealCtx.stroke();
+
+        sealCtx.font = 'bold 16px Inter, sans-serif';
+        sealCtx.fillText(center, cx, 166);
+
+        sealCtx.font = '600 12px Inter, sans-serif';
+        sealCtx.fillText(bottom, cx, 190);
+
+        if (dateTxt) {
+          sealCtx.font = '600 12px Inter, sans-serif';
+          sealCtx.fillText(dateTxt, cx, 210);
+        }
+      }
+
+      if (showTex) applyInkTexture(sealCtx, w, h);
+    }
+
+    ['sealCompanyInput', 'sealBottomInput', 'sealCenterInput', 'sealDateInput', 'sealStarsToggle', 'sealTextureToggle'].forEach(id => {
+      $(id).addEventListener('input', renderSealPreview);
+      $(id).addEventListener('change', renderSealPreview);
+    });
+
+    document.querySelectorAll('.seal-shape-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.sealShape = btn.dataset.sealShape;
+        document.querySelectorAll('.seal-shape-btn').forEach(b => {
+          const active = b.dataset.sealShape === state.sealShape;
+          b.className = active
+            ? 'seal-shape-btn py-1.5 px-2 rounded-lg text-xs font-semibold border-2 border-indigo-600 bg-indigo-50 text-indigo-700'
+            : 'seal-shape-btn py-1.5 px-2 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-600 hover:border-slate-300';
+        });
+        renderSealPreview();
+      });
+    });
+
+    document.querySelectorAll('.seal-color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.sealColor = btn.dataset.sealColor;
+        document.querySelectorAll('.seal-color-btn').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-indigo-500'));
+        btn.classList.add('ring-2', 'ring-offset-1', 'ring-indigo-500');
+        renderSealPreview();
+      });
+    });
+
+    $('btnSaveGeneratedSeal').addEventListener('click', () => {
+      renderSealPreview();
+      const url = trimCanvas(sealCanvas, 6) || sealCanvas.toDataURL('image/png');
+      const label = ($('sealCompanyInput').value || 'Company Seal').slice(0, 20);
+      addToLibraryAndPlace(url, 'seal', label);
+    });
+
+    // ==================== PDF LOADING & SAMPLE GENERATOR ====================
+    async function loadPdfFromBytes(bytes, name = 'document') {
+      try {
+        setLoading(true, 'Opening PDF...');
+        state.pdfBytes = new Uint8Array(bytes);
+        state.fileName = name.replace(/\.pdf$/i, '');
+        state.pdfDoc = await pdfjsLib.getDocument({ data: state.pdfBytes.slice() }).promise;
+        state.numPages = state.pdfDoc.numPages;
+        state.currentPage = 1;
+        state.placements = {};
+        state.selectedId = null;
+
+        $('emptyState').classList.add('hidden');
+        $('pdfStage').classList.remove('hidden');
+        $('docControls').classList.remove('hidden');
+        $('docControls').classList.add('flex');
+        $('mobilePageBar').classList.remove('hidden');
+        $('btnExportPdf').disabled = false;
+
+        buildPageSidebar();
+        await fitToWidth();
+        updateInspector();
+        showToast(`Loaded "${state.fileName}.pdf" (${state.numPages} page${state.numPages > 1 ? 's' : ''})`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to load PDF file. Please ensure it is a valid PDF.', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function handlePdfFile(file) {
+      if (!file) return;
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        return showToast('Please select a valid PDF file.', 'error');
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => loadPdfFromBytes(e.target.result, file.name);
+      reader.readAsArrayBuffer(file);
+    }
+
+    $('pdfFileInput').addEventListener('change', (e) => handlePdfFile(e.target.files[0]));
+    $('emptyPdfInput').addEventListener('change', (e) => handlePdfFile(e.target.files[0]));
+
+    // Drag and Drop on workspace
+    const scrollContainer = $('pdfScrollContainer');
+    ['dragenter', 'dragover'].forEach(ev => {
+      scrollContainer.addEventListener(ev, (e) => {
+        e.preventDefault();
+        scrollContainer.classList.add('drop-active');
+      });
+    });
+    ['dragleave', 'drop'].forEach(ev => {
+      scrollContainer.addEventListener(ev, (e) => {
+        e.preventDefault();
+        scrollContainer.classList.remove('drop-active');
+      });
+    });
+    scrollContainer.addEventListener('drop', (e) => {
+      const file = e.dataTransfer.files[0];
+      if (file) handlePdfFile(file);
+    });
+
+    // Generate Realistic 2-Page Sample PDF using pdf-lib
+    $('btnTrySample').addEventListener('click', async () => {
+      setLoading(true, 'Generating sample PDF...');
+      try {
+        const { PDFDocument, StandardFonts, rgb } = PDFLib;
+        const doc = await PDFDocument.create();
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+        // Page 1: Commercial Agreement
+        const p1 = doc.addPage([595.28, 841.89]);
+        p1.drawRectangle({ x: 0, y: 760, width: 595.28, height: 81.89, color: rgb(0.08, 0.14, 0.28) });
+        p1.drawText('SERVICE AGREEMENT & PROPOSAL', { x: 48, y: 798, size: 19, font: bold, color: rgb(1, 1, 1) });
+        p1.drawText('Document Ref: AGR-2026-0841  |  Date: December 29, 2026', { x: 48, y: 778, size: 9.5, font, color: rgb(0.8, 0.85, 0.95) });
+
+        p1.drawText('1. PARTIES TO THIS AGREEMENT', { x: 48, y: 718, size: 11, font: bold, color: rgb(0.12, 0.16, 0.28) });
+        p1.drawText('This Service Agreement is entered into between Horizon Trading LLC ("Client") and', { x: 48, y: 698, size: 10, font, color: rgb(0.25, 0.28, 0.35) });
+        p1.drawText('Vertex Digital Solutions ("Service Provider") effective as of the date signed below.', { x: 48, y: 682, size: 10, font, color: rgb(0.25, 0.28, 0.35) });
+
+        p1.drawText('2. SCOPE OF SERVICES & DELIVERABLES', { x: 48, y: 642, size: 11, font: bold, color: rgb(0.12, 0.16, 0.28) });
+        const rows = [
+          ['Platform Architecture & UI Design', 'Included', '$4,500.00'],
+          ['Cloud Deployment & Security Audit', 'Included', '$2,200.00'],
+          ['Annual Support & Maintenance SLA', '12 Months', '$1,800.00'],
+        ];
+        p1.drawRectangle({ x: 48, y: 604, width: 499, height: 24, color: rgb(0.94, 0.95, 0.98) });
+        p1.drawText('Description', { x: 58, y: 612, size: 9.5, font: bold, color: rgb(0.2, 0.24, 0.35) });
+        p1.drawText('Term', { x: 340, y: 612, size: 9.5, font: bold, color: rgb(0.2, 0.24, 0.35) });
+        p1.drawText('Amount', { x: 470, y: 612, size: 9.5, font: bold, color: rgb(0.2, 0.24, 0.35) });
+
+        let y = 582;
+        rows.forEach(r => {
+          p1.drawText(r[0], { x: 58, y, size: 9.5, font, color: rgb(0.2, 0.22, 0.28) });
+          p1.drawText(r[1], { x: 340, y, size: 9.5, font, color: rgb(0.35, 0.38, 0.45) });
+          p1.drawText(r[2], { x: 470, y, size: 9.5, font, color: rgb(0.15, 0.18, 0.25) });
+          p1.drawLine({ start: { x: 48, y: y - 10 }, end: { x: 547, y: y - 10 }, thickness: 0.6, color: rgb(0.85, 0.87, 0.91) });
+          y -= 28;
+        });
+
+        p1.drawText('Total Contract Value: $8,500.00 USD', { x: 356, y: y - 6, size: 11, font: bold, color: rgb(0.1, 0.15, 0.3) });
+
+        p1.drawText('3. TERMS & ACCEPTANCE', { x: 48, y: 440, size: 11, font: bold, color: rgb(0.12, 0.16, 0.28) });
+        p1.drawText('Payment is due within 30 days of invoice issuance. Both parties agree that electronic', { x: 48, y: 420, size: 10, font, color: rgb(0.25, 0.28, 0.35) });
+        p1.drawText('signatures and official company seals affixed to this PDF constitute valid execution.', { x: 48, y: 404, size: 10, font, color: rgb(0.25, 0.28, 0.35) });
+
+        // Signature Box on Page 1
+        p1.drawRectangle({ x: 48, y: 120, width: 225, height: 115, borderColor: rgb(0.75, 0.78, 0.85), borderWidth: 1 });
+        p1.drawText('AUTHORIZED SIGNATURE', { x: 60, y: 215, size: 8.5, font: bold, color: rgb(0.45, 0.48, 0.56) });
+        p1.drawLine({ start: { x: 60, y: 148 }, end: { x: 258, y: 148 }, thickness: 0.8, color: rgb(0.6, 0.64, 0.72) });
+        p1.drawText('Name / Title / Date', { x: 60, y: 134, size: 8, font, color: rgb(0.5, 0.54, 0.62) });
+
+        p1.drawRectangle({ x: 322, y: 120, width: 225, height: 115, borderColor: rgb(0.75, 0.78, 0.85), borderWidth: 1 });
+        p1.drawText('OFFICIAL COMPANY SEAL / STAMP', { x: 334, y: 215, size: 8.5, font: bold, color: rgb(0.45, 0.48, 0.56) });
+        p1.drawText('Affix Stamp Here', { x: 392, y: 162, size: 8.5, font, color: rgb(0.7, 0.74, 0.8) });
+
+        p1.drawText('Page 1 of 2  •  Sample generated client-side by PDF Sign & Seal Studio', { x: 48, y: 42, size: 8, font, color: rgb(0.55, 0.58, 0.65) });
+
+        // Page 2: Execution & Stamp Page
+        const p2 = doc.addPage([595.28, 841.89]);
+        p2.drawText('ANNEX A — FINAL EXECUTION & APPROVAL', { x: 48, y: 780, size: 15, font: bold, color: rgb(0.08, 0.14, 0.28) });
+        p2.drawLine({ start: { x: 48, y: 766 }, end: { x: 547, y: 766 }, thickness: 1.5, color: rgb(0.25, 0.3, 0.7) });
+        p2.drawText('By signing and stamping below, the authorized representative confirms receipt and', { x: 48, y: 730, size: 10, font, color: rgb(0.25, 0.28, 0.35) });
+        p2.drawText('full approval of all deliverables listed in Agreement Ref: AGR-2026-0841.', { x: 48, y: 714, size: 10, font, color: rgb(0.25, 0.28, 0.35) });
+
+        p2.drawLine({ start: { x: 48, y: 520 }, end: { x: 260, y: 520 }, thickness: 1, color: rgb(0.3, 0.34, 0.42) });
+        p2.drawText('Client Authorized Signature', { x: 48, y: 504, size: 9, font: bold, color: rgb(0.3, 0.34, 0.42) });
+
+        p2.drawLine({ start: { x: 335, y: 520 }, end: { x: 547, y: 520 }, thickness: 1, color: rgb(0.3, 0.34, 0.42) });
+        p2.drawText('Company Stamp / Seal', { x: 335, y: 504, size: 9, font: bold, color: rgb(0.3, 0.34, 0.42) });
+
+        p2.drawText('Page 2 of 2  •  Sample generated client-side by PDF Sign & Seal Studio', { x: 48, y: 42, size: 8, font, color: rgb(0.55, 0.58, 0.65) });
+
+        const bytes = await doc.save();
+        await loadPdfFromBytes(bytes, 'Sample-Agreement');
+      } catch (e) {
+        console.error(e);
+        showToast('Could not generate sample PDF.', 'error');
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    // ==================== RENDER PDF PAGE ====================
+    function buildPageSidebar() {
+      const list = $('pageList');
+      list.innerHTML = '';
+      for (let i = 1; i <= state.numPages; i++) {
+        const btn = document.createElement('button');
+        btn.dataset.page = i;
+        btn.className = `page-nav-item w-full py-2 px-2.5 rounded-lg text-xs font-medium flex items-center justify-between border transition ${i === state.currentPage ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-semibold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`;
+        const count = (state.placements[i] || []).length;
+        btn.innerHTML = `<span>Page ${i}</span>${count > 0 ? `<span class="text-[10px] px-1.5 rounded-full bg-indigo-600 text-white">${count}</span>` : ''}`;
+        btn.addEventListener('click', () => goToPage(i));
+        list.appendChild(btn);
+      }
+    }
+
+    async function renderCurrentPage() {
+      if (!state.pdfDoc) return;
+      const page = await state.pdfDoc.getPage(state.currentPage);
+      const viewport = page.getViewport({ scale: state.scale });
+      const dpr = window.devicePixelRatio || 1;
+
+      const canvas = $('pdfRenderCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = viewport.width + 'px';
+      canvas.style.height = viewport.height + 'px';
+
+      const stage = $('pdfStage');
+      stage.style.width = viewport.width + 'px';
+      stage.style.height = viewport.height + 'px';
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      $('pageNumDisplay').textContent = state.currentPage;
+      $('pageCountDisplay').textContent = state.numPages;
+      $('mPageNum').textContent = state.currentPage;
+      $('mPageCount').textContent = state.numPages;
+      $('zoomDisplay').textContent = Math.round(state.scale * 100) + '%';
+
+      const prevDisabled = state.currentPage <= 1;
+      const nextDisabled = state.currentPage >= state.numPages;
+      $('btnPrevPage').disabled = prevDisabled;
+      $('btnNextPage').disabled = nextDisabled;
+      $('mBtnPrev').disabled = prevDisabled;
+      $('mBtnNext').disabled = nextDisabled;
+
+      buildPageSidebar();
+      renderOverlayStamps();
+    }
+
+    async function fitToWidth() {
+      if (!state.pdfDoc) return;
+      const page = await state.pdfDoc.getPage(state.currentPage);
+      const baseVp = page.getViewport({ scale: 1 });
+      state.baseViewportWidth = baseVp.width;
+      state.baseViewportHeight = baseVp.height;
+      const avail = Math.max(280, $('pdfScrollContainer').clientWidth - 48);
+      state.scale = Math.min(1.8, Math.max(0.45, avail / baseVp.width));
+      await renderCurrentPage();
+    }
+
+    function goToPage(n) {
+      if (!state.pdfDoc) return;
+      const target = Math.max(1, Math.min(state.numPages, n));
+      if (target === state.currentPage) return;
+      state.currentPage = target;
+      state.selectedId = null;
+      updateInspector();
+      renderCurrentPage();
+    }
+
+    $('btnPrevPage').addEventListener('click', () => goToPage(state.currentPage - 1));
+    $('btnNextPage').addEventListener('click', () => goToPage(state.currentPage + 1));
+    $('mBtnPrev').addEventListener('click', () => goToPage(state.currentPage - 1));
+    $('mBtnNext').addEventListener('click', () => goToPage(state.currentPage + 1));
+    $('btnZoomIn').addEventListener('click', () => { state.scale = Math.min(2.6, state.scale + 0.15); renderCurrentPage(); });
+    $('btnZoomOut').addEventListener('click', () => { state.scale = Math.max(0.35, state.scale - 0.15); renderCurrentPage(); });
+    $('btnFitWidth').addEventListener('click', fitToWidth);
+
+    // ==================== STAMP PLACEMENT, DRAG & RESIZE ====================
+    function placeStampOnCurrentPage(src, defaultWPct = 24) {
+      const img = new Image();
+      img.onload = () => {
+        const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
+        const pageW = parseFloat($('pdfStage').style.width) || 600;
+        const pageH = parseFloat($('pdfStage').style.height) || 800;
+        const wPx = (defaultWPct / 100) * pageW;
+        const hPx = wPx * aspect;
+        const hPct = (hPx / pageH) * 100;
+
+        const item = {
+          id: uid(),
+          src,
+          xPct: Math.max(2, (100 - defaultWPct) / 2),
+          yPct: Math.max(2, (100 - hPct) / 2),
+          wPct: defaultWPct,
+          aspect,
+          rotation: 0,
+          opacity: 0.92,
+        };
+        if (!state.placements[state.currentPage]) state.placements[state.currentPage] = [];
+        state.placements[state.currentPage].push(item);
+        state.selectedId = item.id;
+        renderOverlayStamps();
+        buildPageSidebar();
+        updateInspector();
+      };
+      img.src = src;
+    }
+
+    function getSelectedStamp() {
+      const list = state.placements[state.currentPage] || [];
+      return list.find(s => s.id === state.selectedId) || null;
+    }
+
+    function updateInspector() {
+      const sel = getSelectedStamp();
+      const bar = $('inspectorBar');
+      if (!sel) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+      const op = Math.round(sel.opacity * 100);
+      $('inspOpacity').value = op;
+      $('inspOpacityVal').textContent = op + '%';
+      $('inspRotation').value = sel.rotation;
+      $('inspRotationVal').innerHTML = sel.rotation + '&deg;';
+    }
+
+    function renderOverlayStamps() {
+      const layer = $('overlayLayer');
+      layer.innerHTML = '';
+      const stageW = parseFloat($('pdfStage').style.width) || 600;
+      const stageH = parseFloat($('pdfStage').style.height) || 800;
+      const list = state.placements[state.currentPage] || [];
+
+      list.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'placed-stamp' + (item.id === state.selectedId ? ' selected' : '');
+        const wPx = (item.wPct / 100) * stageW;
+        const hPx = wPx * item.aspect;
+        el.style.left = (item.xPct / 100) * stageW + 'px';
+        el.style.top = (item.yPct / 100) * stageH + 'px';
+        el.style.width = wPx + 'px';
+        el.style.height = hPx + 'px';
+        el.style.opacity = item.opacity;
+        el.style.transform = `rotate(${item.rotation}deg)`;
+
+        const img = document.createElement('img');
+        img.src = item.src;
+        el.appendChild(img);
+
+        const handle = document.createElement('div');
+        handle.className = 'resize-handle';
+        el.appendChild(handle);
+
+        // Select & Drag
+        const startDrag = (e) => {
+          if (e.target === handle) return;
+          e.stopPropagation();
+          state.selectedId = item.id;
+          renderOverlayStamps();
+          updateInspector();
+
+          const startX = e.touches ? e.touches[0].clientX : e.clientX;
+          const startY = e.touches ? e.touches[0].clientY : e.clientY;
+          const origXPct = item.xPct;
+          const origYPct = item.yPct;
+
+          const onMove = (ev) => {
+            const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+            const cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+            const dxPct = ((cx - startX) / stageW) * 100;
+            const dyPct = ((cy - startY) / stageH) * 100;
+            item.xPct = Math.max(-5, Math.min(98, origXPct + dxPct));
+            item.yPct = Math.max(-5, Math.min(98, origYPct + dyPct));
+            const curEl = layer.querySelector(`[data-sid="${item.id}"]`);
+            if (curEl) {
+              curEl.style.left = (item.xPct / 100) * stageW + 'px';
+              curEl.style.top = (item.yPct / 100) * stageH + 'px';
+            }
+          };
+
+          const onEnd = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onEnd);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onEnd);
+          };
+
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onEnd);
+          window.addEventListener('touchmove', onMove, { passive: false });
+          window.addEventListener('touchend', onEnd);
+        };
+
+        el.dataset.sid = item.id;
+        el.addEventListener('mousedown', startDrag);
+        el.addEventListener('touchstart', startDrag, { passive: false });
+
+        // Corner Resize (preserves aspect ratio)
+        const startResize = (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const startX = e.touches ? e.touches[0].clientX : e.clientX;
+          const origWPct = item.wPct;
+
+          const onMove = (ev) => {
+            const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+            const dwPct = ((cx - startX) / stageW) * 100;
+            item.wPct = Math.max(5, Math.min(85, origWPct + dwPct));
+            const newW = (item.wPct / 100) * stageW;
+            const newH = newW * item.aspect;
+            const curEl = layer.querySelector(`[data-sid="${item.id}"]`);
+            if (curEl) {
+              curEl.style.width = newW + 'px';
+              curEl.style.height = newH + 'px';
+            }
+          };
+
+          const onEnd = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onEnd);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onEnd);
+          };
+
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onEnd);
+          window.addEventListener('touchmove', onMove, { passive: false });
+          window.addEventListener('touchend', onEnd);
+        };
+
+        handle.addEventListener('mousedown', startResize);
+        handle.addEventListener('touchstart', startResize, { passive: false });
+
+        layer.appendChild(el);
+      });
+    }
+
+    // Deselect on background click
+    $('pdfScrollContainer').addEventListener('mousedown', (e) => {
+      if (e.target === $('pdfScrollContainer') || e.target === $('pdfRenderCanvas') || e.target === $('overlayLayer')) {
+        if (state.selectedId) {
+          state.selectedId = null;
+          renderOverlayStamps();
+          updateInspector();
+        }
+      }
+    });
+
+    // Inspector Controls
+    $('inspOpacity').addEventListener('input', (e) => {
+      const sel = getSelectedStamp();
+      if (!sel) return;
+      sel.opacity = parseInt(e.target.value, 10) / 100;
+      $('inspOpacityVal').textContent = e.target.value + '%';
+      const el = $('overlayLayer').querySelector(`[data-sid="${sel.id}"]`);
+      if (el) el.style.opacity = sel.opacity;
+    });
+
+    $('inspRotation').addEventListener('input', (e) => {
+      const sel = getSelectedStamp();
+      if (!sel) return;
+      sel.rotation = parseInt(e.target.value, 10);
+      $('inspRotationVal').innerHTML = sel.rotation + '&deg;';
+      const el = $('overlayLayer').querySelector(`[data-sid="${sel.id}"]`);
+      if (el) el.style.transform = `rotate(${sel.rotation}deg)`;
+    });
+
+    $('btnDuplicateStamp').addEventListener('click', () => {
+      const sel = getSelectedStamp();
+      if (!sel) return;
+      const copy = { ...sel, id: uid(), xPct: Math.min(85, sel.xPct + 3), yPct: Math.min(85, sel.yPct + 3) };
+      state.placements[state.currentPage].push(copy);
+      state.selectedId = copy.id;
+      renderOverlayStamps();
+      buildPageSidebar();
+      updateInspector();
+    });
+
+    $('btnApplyAllPages').addEventListener('click', () => {
+      const sel = getSelectedStamp();
+      if (!sel) return;
+      for (let p = 1; p <= state.numPages; p++) {
+        if (p === state.currentPage) continue;
+        if (!state.placements[p]) state.placements[p] = [];
+        state.placements[p].push({ ...sel, id: uid() });
+      }
+      buildPageSidebar();
+      showToast(`Applied to all ${state.numPages} pages!`, 'success');
+    });
+
+    function deleteSelectedStamp() {
+      if (!state.selectedId) return;
+      state.placements[state.currentPage] = (state.placements[state.currentPage] || []).filter(s => s.id !== state.selectedId);
+      state.selectedId = null;
+      renderOverlayStamps();
+      buildPageSidebar();
+      updateInspector();
+    }
+
+    $('btnDeleteStamp').addEventListener('click', deleteSelectedStamp);
+
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedId) {
+        e.preventDefault();
+        deleteSelectedStamp();
+      }
+    });
+
+    // ==================== ACCURATE PDF EXPORT (pdf-lib) ====================
+    $('btnExportPdf').addEventListener('click', async () => {
+      if (!state.pdfBytes) return;
+      try {
+        setLoading(true, 'Exporting signed PDF...');
+        const { PDFDocument, degrees } = PDFLib;
+        const pdfDoc = await PDFDocument.load(state.pdfBytes.slice());
+        const pages = pdfDoc.getPages();
+        const imageCache = new Map();
+
+        for (let pNum = 1; pNum <= pages.length; pNum++) {
+          const items = state.placements[pNum] || [];
+          if (items.length === 0) continue;
+          const page = pages[pNum - 1];
+          const { width: pageW, height: pageH } = page.getSize();
+
+          for (const item of items) {
+            let embedded = imageCache.get(item.src);
+            if (!embedded) {
+              const res = await fetch(item.src);
+              const bytes = await res.arrayBuffer();
+              embedded = await pdfDoc.embedPng(bytes);
+              imageCache.set(item.src, embedded);
+            }
+
+            // Convert displayed percentage coordinates (top-left origin) to PDF points (bottom-left origin)
+            const drawW = (item.wPct / 100) * pageW;
+            const drawH = drawW * item.aspect;
+            const xTopLeft = (item.xPct / 100) * pageW;
+            const yTopLeft = (item.yPct / 100) * pageH;
+
+            // Center point in PDF coordinates
+            const cx = xTopLeft + drawW / 2;
+            const cy = pageH - (yTopLeft + drawH / 2);
+
+            // CSS positive rotation is clockwise; pdf-lib degrees() is counter-clockwise
+            const angleRad = (-item.rotation * Math.PI) / 180;
+            const cos = Math.cos(angleRad);
+            const sin = Math.sin(angleRad);
+
+            // Rotate bottom-left corner offset around center
+            const dx = -drawW / 2;
+            const dy = -drawH / 2;
+            const x = cx + (dx * cos - dy * sin);
+            const y = cy + (dx * sin + dy * cos);
+
+            page.drawImage(embedded, {
+              x,
+              y,
+              width: drawW,
+              height: drawH,
+              rotate: degrees(-item.rotation),
+              opacity: item.opacity,
+            });
+          }
+        }
+
+        const outBytes = await pdfDoc.save();
+        const blob = new Blob([outBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${state.fileName}-signed.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        showToast(`Downloaded "${state.fileName}-signed.pdf"`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Export failed: ' + (err.message || 'Unknown error'), 'error');
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    // ==================== INITIALIZATION ====================
+    window.addEventListener('resize', () => {
+      resizeDrawCanvas();
+      if (state.pdfDoc) renderOverlayStamps();
+    });
+
+    window.onload = () => {
+      resizeDrawCanvas();
+      renderSealPreview();
+      loadLibrary();
+    };
+  </script>
+</body>
+</html>
