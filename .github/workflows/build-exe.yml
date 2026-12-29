@@ -1,7 +1,9 @@
-name: Build Windows EXE
+name: Build and Release Windows EXE
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
   push:
     branches: [main]
     paths:
@@ -9,6 +11,9 @@ on:
       - "main.js"
       - "package.json"
       - ".github/workflows/build-exe.yml"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -33,6 +38,21 @@ jobs:
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pdf-signer-exe
+          name: pdf-signer-win-exe
           path: dist/*.exe
           if-no-files-found: error
+
+      - name: Attach EXE to GitHub Release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $exes = @(Get-ChildItem -Path "dist" -Filter "*.exe" | Select-Object -ExpandProperty FullName)
+          if ($exes.Count -eq 0) {
+            throw "No .exe file found in dist/"
+          }
+          foreach ($exe in $exes) {
+            gh release upload $env:TAG $exe --clobber
+          }
