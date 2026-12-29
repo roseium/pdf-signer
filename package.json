@@ -2,13 +2,13 @@
   "name": "pdf-signer",
   "version": "1.0.0",
   "description": "Add signatures and company seals to PDFs locally",
-  "author": "Roseium",
+  "author": "roseium",
   "main": "main.js",
   "scripts": {
     "build": "electron-builder --win portable --publish never"
   },
   "build": {
-    "appId": "com.example.pdfsigner",
+    "appId": "io.github.roseium.pdfsigner",
     "productName": "PDF Signer",
     "directories": {
       "output": "dist"
@@ -19,7 +19,7 @@
       "package.json"
     ],
     "win": {
-      "target": "portable"
+      "target": "portable",
       "artifactName": "pdf-signer-${version}.exe"
     }
   }
