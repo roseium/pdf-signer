@@ -1,0 +1,117 @@
+name: Download Offline Vendor Assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download libraries and fonts into vendor/
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "vendor/fonts" | Out-Null
+
+          $html = Get-Content -Path "index.html" -Raw
+          $urlMatches = [regex]::Matches($html, '(?:src|href)\s*=\s*["''](https://[^"'']+)["'']')
+          $urls = @($urlMatches | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+
+          $pdfJsUrl = $urls | Where-Object { $_ -match 'pdf(\.min)?\.m?js(\?|$)' -and $_ -notmatch 'worker' } | Select-Object -First 1
+          $pdfLibUrl = $urls | Where-Object { $_ -match 'pdf-lib.*\.min\.js(\?|$)' } | Select-Object -First 1
+          $fontsCssUrls = @($urls | Where-Object { $_ -match 'fonts\.googleapis\.com/css2?' })
+
+          $workerMatch = [regex]::Match($html, 'workerSrc\s*=\s*["''](https://[^"'']+)["'']')
+          $pdfWorkerUrl = if ($workerMatch.Success) { $workerMatch.Groups[1].Value } else { $null }
+          if (-not $pdfWorkerUrl -and $pdfJsUrl) {
+            $pdfWorkerUrl = $pdfJsUrl -replace 'pdf(\.min)?\.(m?js)', 'pdf.worker$1.$2'
+          }
+
+          Write-Host "pdf.js:     $pdfJsUrl"
+          Write-Host "pdf.worker: $pdfWorkerUrl"
+          Write-Host "pdf-lib:    $pdfLibUrl"
+          Write-Host "fonts CSS:  $($fontsCssUrls.Count) link(s)"
+
+          if ($pdfJsUrl) {
+            $ext = if ($pdfJsUrl -match '\.mjs(\?|$)') { "mjs" } else { "js" }
+            Invoke-WebRequest -Uri $pdfJsUrl -OutFile "vendor/pdf.min.$ext"
+          } else {
+            Write-Warning "No pdf.js URL found automatically."
+          }
+
+          if ($pdfWorkerUrl) {
+            $ext = if ($pdfWorkerUrl -match '\.mjs(\?|$)') { "mjs" } else { "js" }
+            Invoke-WebRequest -Uri $pdfWorkerUrl -OutFile "vendor/pdf.worker.min.$ext"
+          } else {
+            Write-Warning "No pdf.worker URL found automatically."
+          }
+
+          if ($pdfLibUrl) {
+            Invoke-WebRequest -Uri $pdfLibUrl -OutFile "vendor/pdf-lib.min.js"
+          } else {
+            Write-Warning "No pdf-lib URL found automatically."
+          }
+
+          if ($fontsCssUrls.Count -gt 0) {
+            $headers = @{
+              "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+            $allCss = ""
+            $i = 1
+            $downloaded = @{}
+            foreach ($rawUrl in $fontsCssUrls) {
+              $decodedUrl = [System.Net.WebUtility]::HtmlDecode($rawUrl)
+              $resp = Invoke-WebRequest -Uri $decodedUrl -Headers $headers
+              $css = if ($resp.Content -is [byte[]]) {
+                [System.Text.Encoding]::UTF8.GetString($resp.Content)
+              } else {
+                $resp.Content
+              }
+              $fontUrls = @([regex]::Matches($css, 'https://fonts\.gstatic\.com/[^)\s''"]+') |
+                ForEach-Object { $_.Value } | Select-Object -Unique)
+              foreach ($fUrl in $fontUrls) {
+                if (-not $downloaded.ContainsKey($fUrl)) {
+                  $ext = if ($fUrl -match '\.(woff2|woff|ttf)(\?|$)') { $Matches[1] } else { "woff2" }
+                  $localName = "font-$i.$ext"
+                  Invoke-WebRequest -Uri $fUrl -OutFile "vendor/fonts/$localName"
+                  $downloaded[$fUrl] = $localName
+                  $i++
+                }
+                $css = $css.Replace($fUrl, "./$($downloaded[$fUrl])")
+              }
+              $allCss += $css + "`n"
+            }
+            Set-Content -Path "vendor/fonts/fonts.css" -Value $allCss -Encoding UTF8
+            Write-Host "Downloaded $($downloaded.Count) font files into vendor/fonts/"
+          } else {
+            Write-Warning "No Google Fonts CSS URL found automatically."
+          }
+
+          $otherUrls = @($urls | Where-Object {
+            $_ -ne $pdfJsUrl -and $_ -ne $pdfLibUrl -and ($fontsCssUrls -notcontains $_) -and
+            $_ -notmatch 'fonts\.gstatic\.com' -and $_ -notmatch 'fonts\.googleapis\.com/?$'
+          })
+          if ($otherUrls.Count -gt 0) {
+            Write-Host "Other external URLs found in index.html (check these too):"
+            $otherUrls | ForEach-Object { Write-Host "  - $_" }
+          }
+
+      - name: Commit vendor/ back to repository
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $changes = git status --porcelain vendor
+          if ($changes) {
+            git add vendor
+            git commit -m "Add local vendor assets for offline mode"
+            git push
+          } else {
+            Write-Host "No changes to commit."
+          }
