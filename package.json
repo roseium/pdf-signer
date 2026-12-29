@@ -16,7 +16,8 @@
     "files": [
       "index.html",
       "main.js",
-      "package.json"
+      "package.json",
+      "vendor/**/*"
     ],
     "win": {
       "target": "portable",
